@@ -75,7 +75,9 @@ render() {
     kill "$pid" 2>/dev/null || true
     wait "$pid" 2>/dev/null || true
 
-    if [ -s "$out" ] && tail -c 1024 "$out" | grep -aq '^%%EOF'; then
+    # Chrome can successfully print its own error page when localhost fails.
+    if [ -s "$out" ] && tail -c 1024 "$out" | grep -aq '^%%EOF' &&
+       ! grep -aqF '/Title (127.0.0.1)' "$out"; then
       return 0
     fi
 
