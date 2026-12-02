@@ -17,69 +17,78 @@ port=$((4300 + RANDOM % 300))
 if [ -x "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ]; then
   chrome="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 else
-  chrome="$(command -v google-chrome || command -v chromium)"
+  chrome="$(command -v google-chrome || command -v chromium)" || {
+    echo "Google Chrome or Chromium is required to render the CV PDFs." >&2
+    exit 1
+  }
 fi
 
-if [ ! -d "$root/build" ]; then
-  echo "build/ is missing: run 'bundle exec middleman build' first" >&2
+if [ ! -f "$root/build/cv/index.html" ] || [ ! -f "$root/build/en/cv/index.html" ]; then
+  echo "Built CV pages are missing: run 'bundle exec middleman build' first." >&2
   exit 1
 fi
+
+scratch="$(mktemp -d)"
 
 # Pages reference stylesheets with root-absolute paths, so the build has to be
 # served over HTTP; under file:// Chrome would look for /stylesheets at the
 # root of the filesystem and print an unstyled page.
-ruby -run -e httpd "$root/build" -p "$port" >/dev/null 2>&1 &
+python3 -m http.server "$port" --bind 127.0.0.1 --directory "$root/build" >"$scratch/httpd.log" 2>&1 &
 server=$!
-# By pid, not by job spec: job control is off in a non-interactive shell, so
-# `kill %1` fails and the script hangs waiting for webrick.
-trap 'kill "$server" 2>/dev/null || true' EXIT
+trap 'kill "$server" 2>/dev/null || true; wait "$server" 2>/dev/null || true; rm -rf "$scratch"' EXIT
 
+base_url="http://127.0.0.1:$port"
 for _ in $(seq 40); do
-  curl -sf -o /dev/null "http://127.0.0.1:$port/" && break
+  kill -0 "$server" 2>/dev/null || break
+  curl -sf -o /dev/null "$base_url/cv/" && break
   sleep 0.25
 done
+if ! kill -0 "$server" 2>/dev/null ||
+   ! curl -sf -o /dev/null "$base_url/cv/" ||
+   ! curl -sf -o /dev/null "$base_url/en/cv/"; then
+  echo "The local server could not serve both CV pages." >&2
+  cat "$scratch/httpd.log" >&2
+  exit 1
+fi
 
 render() {
-  local lang="$1" path="$2"
-  local out="$root/source/cv-$lang.pdf"
-  local profile waited=0 pid size='' previous='x'
-  profile="$(mktemp -d)"
+  local lang="$1" path="$2" attempt out log pid waited
+  out="$scratch/cv-$lang.pdf"
 
-  rm -f "$out"
+  for attempt in 1 2; do
+    log="$scratch/chrome-$lang-$attempt.log"
+    rm -f "$out"
+    "$chrome" --headless --disable-gpu --disable-dev-shm-usage --no-pdf-header-footer \
+      --user-data-dir="$scratch/profile-$lang-$attempt" \
+      --no-first-run --no-default-browser-check \
+      --disable-background-networking --disable-component-update \
+      --disable-extensions --disable-sync \
+      --print-to-pdf="$out" "$base_url$path" >"$log" 2>&1 &
+    pid=$!
 
-  "$chrome" --headless=new --disable-gpu --no-pdf-header-footer \
-    --user-data-dir="$profile" \
-    --no-first-run --no-default-browser-check \
-    --disable-background-networking --disable-component-update \
-    --disable-extensions --disable-sync \
-    --print-to-pdf="$out" \
-    "http://127.0.0.1:$port$path" >/dev/null 2>&1 &
-  pid=$!
+    # Chrome can linger after writing the PDF on macOS.
+    for waited in $(seq 90); do
+      grep -q 'bytes written to file' "$log" && break
+      kill -0 "$pid" 2>/dev/null || break
+      sleep 1
+    done
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
 
-  # Headless Chrome writes the PDF and then, on macOS, often refuses to exit.
-  # So wait for the file to stop growing rather than for the process, and stop
-  # it ourselves; the cap keeps a real failure from stalling the whole job.
-  while [ "$waited" -lt 90 ]; do
-    size=''
-    [ -f "$out" ] && size="$(wc -c <"$out")"
-    [ -n "$size" ] && [ "$size" = "$previous" ] && break
-    previous="$size"
-    kill -0 "$pid" 2>/dev/null || break
-    sleep 1
-    waited=$((waited + 1))
+    if [ -s "$out" ] && tail -c 1024 "$out" | grep -aq '^%%EOF'; then
+      return 0
+    fi
+
+    echo "Chrome failed to render cv-$lang.pdf (attempt $attempt, ${waited}s)." >&2
+    cat "$log" >&2
   done
-
-  kill "$pid" 2>/dev/null || true
-  wait "$pid" 2>/dev/null || true
-  rm -rf "$profile"
-
-  if [ ! -s "$out" ]; then
-    echo "cv-$lang.pdf was not written after ${waited}s" >&2
-    return 1
-  fi
-
-  echo "source/cv-$lang.pdf ($(wc -c <"$out" | tr -d ' ') bytes)"
+  return 1
 }
 
 render ru /cv/
 render en /en/cv/
+
+for lang in ru en; do
+  mv "$scratch/cv-$lang.pdf" "$root/source/cv-$lang.pdf"
+  echo "source/cv-$lang.pdf ($(wc -c <"$root/source/cv-$lang.pdf" | tr -d ' ') bytes)"
+done

@@ -28,6 +28,7 @@ jobs:
           bundler-cache: true
 
       - name: Build site
+        id: build
         run: bundle exec middleman build
 
       - name: Render CV PDFs
@@ -47,10 +48,10 @@ jobs:
           git push
           echo 'pushed=true' >>"$GITHUB_OUTPUT"
 
-      # A push already makes Netlify rebuild, so the hook is only needed when
-      # the PDFs came out identical and nothing was committed.
+      # Keep the HTML fresh even if the PDF refresh fails. A successful push
+      # already makes Netlify rebuild.
       - name: Trigger Netlify build
-        if: steps.pdf.outputs.pushed != 'true'
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.pdf.outputs.pushed != 'true' }}
         env:
           BUILD_HOOK: ${{ secrets.NETLIFY_BUILD_HOOK }}
         run: |
