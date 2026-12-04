@@ -173,7 +173,7 @@ GEM
     public_suffix (7.1.0)
     racc (1.8.1)
     racc (1.8.1-java)
-    rack (3.2.8)
+    rack (3.2.9)
     rack-livereload (0.3.17)
       rack
     rackup (2.3.1)
