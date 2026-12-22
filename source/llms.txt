@@ -1,0 +1,13 @@
+# Денис Ерофеев (edenisn)
+
+> Персональный сайт и резюме Senior Ruby on Rails разработчика на русском и английском языках.
+
+## На русском
+
+- [Обо мне](https://edenisn.ru/index.md): чем я занимаюсь, основной стек и контакты.
+- [Резюме](https://edenisn.ru/cv/index.md): опыт работы, проекты, навыки и образование.
+
+## In English
+
+- [About Denis Erofeev](https://edenisn.ru/en/index.md): backend development, core stack and contact details.
+- [CV](https://edenisn.ru/en/cv/index.md): work history, projects, skills and education.

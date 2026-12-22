@@ -3,6 +3,7 @@
 
 require 'date'
 require 'json'
+require 'uri'
 
 # Constants declared here are not visible from templates, so site-wide values
 # live in config and are read back through helpers.
@@ -208,9 +209,15 @@ configure :build do
   after_build do
     require 'reverse_markdown'
 
+    headers = []
     Dir.glob(File.join(config[:build_dir], '**/index.html')).each do |path|
       page = Nokogiri::HTML5(File.read(path))
-      next unless page.at_css('head link[type="text/markdown"]')
+      alternate = page.at_css('head link[rel="alternate"][type="text/markdown"]')
+      next unless alternate
+
+      # Use the same URLs for Netlify's HTTP headers and the HTML links.
+      headers << URI(page.at_css('head link[rel="canonical"]')['href']).path
+      headers << %(  Link: <#{alternate['href']}>; rel="alternate"; type="text/markdown")
 
       main = page.at_css('main')
       main.css('figure, [aria-hidden="true"]').remove
@@ -230,5 +237,6 @@ configure :build do
                                          github_flavored: true, unknown_tags: :bypass)
       File.write(path.sub(/\.html\z/, '.md'), markdown)
     end
+    File.write(File.join(config[:build_dir], '_headers'), headers.join("\n") + "\n")
   end
 end
