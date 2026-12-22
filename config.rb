@@ -204,4 +204,31 @@ end
 configure :build do
   activate :minify_css
   activate :minify_javascript
+
+  after_build do
+    require 'reverse_markdown'
+
+    Dir.glob(File.join(config[:build_dir], '**/index.html')).each do |path|
+      page = Nokogiri::HTML5(File.read(path))
+      next unless page.at_css('head link[type="text/markdown"]')
+
+      main = page.at_css('main')
+      main.css('figure, [aria-hidden="true"]').remove
+      main.css('a[href^="/"]').each do |link|
+        link['href'] = File.join(config[:site_url], link['href'])
+      end
+
+      # Keep dates and details together under each CV heading.
+      main.css('.timeline, .entry').each { |node| node.name = 'div' }
+      main.css('.entry').each do |entry|
+        entry.prepend_child(entry.at_css('h3'))
+      end
+      main.css('.entry__duration').each { |node| node.content = " (#{node.text})" }
+      main.css('.contacts dt').each { |node| node.content = "#{node.text} — " }
+
+      markdown = ReverseMarkdown.convert(main.inner_html.gsub("&nbsp;", " "),
+                                         github_flavored: true, unknown_tags: :bypass)
+      File.write(path.sub(/\.html\z/, '.md'), markdown)
+    end
+  end
 end

@@ -1,3 +1,8 @@
 [build]
   command = "bundle exec middleman build --verbose"
   publish = "build/"
+
+[[headers]]
+  for = "/*.md"
+  [headers.values]
+    Content-Type = "text/markdown; charset=utf-8"

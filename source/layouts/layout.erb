@@ -16,6 +16,7 @@
       <meta name="robots" content="noindex">
     <% else %>
       <link rel="canonical" href="<%= absolute_url(locale_path(current_slug)) %>">
+      <link rel="alternate" type="text/markdown" href="<%= absolute_url(locale_path(current_slug)) %>index.md">
       <% site_langs.each do |lang| %>
         <link rel="alternate" hreflang="<%= lang %>"
               href="<%= absolute_url(locale_path(current_slug, locale: lang)) %>">
